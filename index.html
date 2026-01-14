@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>우리반 좋아바 회의</title>
+    <!-- 프리미엄 폰트: Pretendard -->
+    <link rel="stylesheet" as="style" crossorigin
+        href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css" />
+    <link rel="stylesheet" href="style.css">
+    <link rel="icon" type="image/png" href="favicon.png">
+    <!-- Supabase JS 라이브러리 -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+
+<!-- 3D 배경 요소 -->
+<div class="spline-bg">
+    <iframe src='https://my.spline.design/draganddropbookpencilschoolcopy-A7vvGjp6VDrb3UvF5kjkiFpI/' frameborder='0'
+        width='100%' height='100%'></iframe>
+</div>
+
+<!-- 로그인 섹션 -->
+<div id="login-section" class="container fade-in">
+    <h2>우리반 좋아바 회의 🏫</h2>
+    <div class="input-group">
+        <label for="user-name">이름</label>
+        <input type="text" id="user-name" placeholder="이름을 입력하세요">
+    </div>
+    <div class="input-group">
+        <label for="user-pin">PIN 번호</label>
+        <input type="password" id="user-pin" placeholder="PIN 번호 (4자리)" maxlength="4">
+    </div>
+    <button class="btn" onclick="login()">입장하기</button>
+    <button id="setup-btn" class="btn setup-btn" onclick="initializeSystem()">시스템 초기화 (관리자 생성)</button>
+</div>
+
+<!-- 비밀번호 변경 안내 (상단 플로팅 박스) -->
+<div id="pin-change-modal" class="modal hidden">
+    <div class="modal-content">
+        <h3>🔒 비밀번호를 바꿔주세요!</h3>
+        <p>초기 비밀번호(1234)는 위험해요. 새로운 4자리 숫자를 적어주세요.</p>
+        <div style="display: flex; gap: 10px;">
+            <input type="password" id="new-pin" placeholder="새 PIN 4자리" maxlength="4" style="flex: 2;">
+            <button class="btn" style="flex: 1; padding: 10px;" onclick="updateUserPin()">변경</button>
+        </div>
+    </div>
+</div>
+
+<!-- 메인 대시보드 섹션 (학생용) -->
+<div id="main-section" class="container hidden fade-in">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h2 id="welcome-msg" style="margin: 0;">환영합니다!</h2>
+        <!-- 회차 및 날짜 선택 (상단 이동) -->
+        <div style="display: flex; gap: 10px; align-items: center;">
+            <select id="meeting-session" style="width: auto;">
+                <option value="1">1회차</option>
+                <option value="2">2회차</option>
+                <option value="3">3회차</option>
+                <option value="4">4회차</option>
+                <option value="5">5회차</option>
+                <option value="6">6회차</option>
+                <option value="7">7회차</option>
+                <option value="8">8회차</option>
+                <option value="9">9회차</option>
+                <option value="10">10회차</option>
+            </select>
+            <input type="date" id="meeting-date" style="width: auto;">
+        </div>
+    </div>
+
+    <!-- 학급 목표 및 투표 영역 -->
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 30px;">
+        <div id="class-goal-banner" class="goal-banner hidden">
+            <span class="label">🎯 우리 반 목표</span>
+            <span id="current-goal-text" class="content">아직 설정된 목표가 없습니다.</span>
+        </div>
+        <div id="active-vote-section" class="vote-card hidden">
+            <h3 style="margin-top:0">🗳️ 학급 목표 투표</h3>
+            <div id="vote-options"></div>
+        </div>
+    </div>
+
+    <!-- 3단 의견 작성 그리드 -->
+    <div class="write-grid">
+        <!-- 좋았던 일 -->
+        <div class="write-col good">
+            <h3>😊 좋았던 일 (칭찬)</h3>
+            <div class="input-group">
+                <textarea id="content-good" rows="4" placeholder="칭찬하고 싶은 친구나 좋았던 일을 적어주세요."></textarea>
+            </div>
+            <button class="btn" onclick="submitFeedback('good')">보내기</button>
+        </div>
+
+        <!-- 아쉬웠던 일 -->
+        <div class="write-col bad">
+            <h3>😢 아쉬웠던 일 (고쳐요)</h3>
+            <div class="input-group">
+                <label style="font-size:0.8rem">지목 대상</label>
+                <select id="target-student">
+                    <option value="">불러오는 중...</option>
+                </select>
+            </div>
+            <div class="input-group">
+                <label style="font-size:0.8rem">카테고리</label>
+                <select id="bad-category">
+                    <option value="수업">📖 수업 태도</option>
+                    <option value="예절">🤝 언어/예절</option>
+                    <option value="시설">🏫 시설 사용</option>
+                    <option value="관계">👭 친구 관계</option>
+                    <option value="기타">ETC 기타</option>
+                </select>
+            </div>
+            <div class="input-group">
+                <textarea id="content-bad" rows="2" placeholder="아쉬웠던 점을 적어주세요."></textarea>
+            </div>
+            <button class="btn" style="background:#f43f5e" onclick="submitFeedback('bad')">보내기</button>
+        </div>
+
+        <!-- 바라는 일 -->
+        <div class="write-col wish">
+            <h3>✨ 바라는 일 (제안)</h3>
+            <div class="input-group">
+                <textarea id="content-wish" rows="4" placeholder="더 나은 우리 반을 위한 제안을 적어주세요."></textarea>
+            </div>
+            <button class="btn" style="background:#8b5cf6" onclick="submitFeedback('wish')">보내기</button>
+        </div>
+    </div>
+
+    <hr style="margin: 40px 0;">
+
+    <div style="display: flex; align-items: center; justify-content: space-between; margin: 30px 0 15px;">
+        <h3 style="margin: 0;">📊 좋아바 대시보드</h3>
+        <div style="display: flex; align-items: center; gap: 8px;">
+            <label style="margin: 0; white-space: nowrap;">보고 싶은 회차:</label>
+            <select id="filter-session" onchange="refreshDashboard()" style="padding: 6px 12px; width: auto;">
+                <option value="all" selected>전체 누적</option>
+                <option value="1">1회차</option>
+                <option value="2">2회차</option>
+                <option value="3">3회차</option>
+                <option value="10">10회차</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- 개선된 3단 대시보드 -->
+    <div class="dashboard-grid">
+        <!-- 내 의견 섹션 -->
+        <div id="my-section">
+            <h3>📝 내가 쓴 의견</h3>
+            <div class="column-container">
+                <div class="col">
+                    <h4>좋았던 일</h4>
+                    <div id="my-good-list"></div>
+                </div>
+                <div class="col">
+                    <h4>아쉬웠던 일</h4>
+                    <div id="my-bad-list"></div>
+                </div>
+                <div class="col">
+                    <h4>바라는 일</h4>
+                    <div id="my-wish-list"></div>
+                </div>
+            </div>
+        </div>
+
+        <hr>
+
+        <!-- 친구들 의견 섹션 -->
+        <div id="public-section">
+            <h3>📢 우리 반 마음 소리</h3>
+            <div class="column-container">
+                <div class="col">
+                    <h4>좋았던 일</h4>
+                    <div id="public-good-list"></div>
+                </div>
+                <div class="col">
+                    <h4>아쉬웠던 일</h4>
+                    <div id="public-bad-list"></div>
+                </div>
+                <div class="col">
+                    <h4>바라는 일</h4>
+                    <div id="public-wish-list"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 관리자 대시보드 버튼 (관리자 로그인 시에만 노출) -->
+    <button id="admin-toggle-btn" class="btn hidden" style="background: var(--text-main); margin-top: 40px;"
+        onclick="openAdminPanel()">관리자 페이지로 이동</button>
+</div>
+
+<!-- 관리자 섹션 -->
+<div id="admin-section" class="container hidden fade-in" style="max-width: 800px;">
+    <h2>관리자 대시보드 🛠️</h2>
+    <div class="tabs">
+        <button class="tab-btn active" onclick="switchTab('students')">학생 관리</button>
+        <button class="tab-btn" onclick="switchTab('feedback')">의견 목록</button>
+        <button class="tab-btn" onclick="switchTab('goals')">목표 관리</button>
+        <button class="tab-btn" onclick="switchTab('settings')">관리자 설정</button>
+        <button class="tab-btn" style="background:#bef264; color:#365314" onclick="location.reload()">대시보드 복귀
+            (새로고침)</button>
+    </div>
+
+    <!-- 학생 관리 탭 -->
+    <div id="tab-students" class="tab-content">
+        <div class="input-group" style="display: flex; gap: 10px; align-items: flex-end;">
+            <div style="flex: 1;">
+                <label>학생 이름 추가</label>
+                <input type="text" id="new-student-name" placeholder="이름 입력">
+            </div>
+            <button class="btn" style="width: auto; margin-top: 0;" onclick="addStudent()">추가</button>
+        </div>
+        <div class="admin-table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>이름</th>
+                        <th>PIN 상태</th>
+                        <th>관리</th>
+                    </tr>
+                </thead>
+                <tbody id="student-list-body">
+                    <!-- 스크립트로 채워짐 -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 의견 목록 탭 -->
+    <div id="tab-feedback" class="tab-content hidden">
+        <div class="admin-table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>날짜</th>
+                        <th>유형</th>
+                        <th>작성자</th>
+                        <th>내용</th>
+                        <th>지목 대상</th>
+                    </tr>
+                </thead>
+                <tbody id="feedback-list-body">
+                    <!-- 스크립트로 채워짐 -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 목표 관리 탭 -->
+    <div id="tab-goals" class="tab-content hidden">
+        <h3>🎯 학급 목표 선정 (투표 관리)</h3>
+        <p style="font-size: 0.85rem; color: #666; margin-bottom: 15px;">'바라는 일' 중에서 3가지를 선택하여 투표를 시작하세요.</p>
+
+        <div id="goal-candidate-box" style="margin-bottom: 20px;">
+            <div class="input-group">
+                <label>후보 1</label>
+                <input type="text" id="vote-cand-1" placeholder="선택 또는 직접 입력">
+            </div>
+            <div class="input-group">
+                <label>후보 2</label>
+                <input type="text" id="vote-cand-2" placeholder="선택 또는 직접 입력">
+            </div>
+            <div class="input-group">
+                <label>후보 3</label>
+                <input type="text" id="vote-cand-3" placeholder="선택 또는 직접 입력">
+            </div>
+            <div style="display: flex; gap: 10px;">
+                <button class="btn" style="flex:1" onclick="startVoting()">투표 시작</button>
+                <button class="btn" style="flex:1; background:#ef4444" onclick="stopVoting()">투표 종료</button>
+            </div>
+        </div>
+
+        <hr>
+        <h4>현시간 투표 현황</h4>
+        <div id="admin-vote-stats" style="margin-bottom: 20px;">
+            <p>투표가 시작되면 여기에 결과가 표시됩니다.</p>
+        </div>
+        <button class="btn" style="background:var(--success-color)" onclick="setWinnerAsGoal()">가장 높은 표를 목표로
+            확정</button>
+    </div>
+
+    <!-- 관리자 설정 탭 -->
+    <div id="tab-settings" class="tab-content hidden">
+        <h3>⚙️ 관리자 설정</h3>
+        <div class="input-group">
+            <label>관리자 성함 (변경 시 재로그인 필요)</label>
+            <input type="text" id="admin-name-edit" placeholder="선생님 등 성함">
+        </div>
+        <div class="input-group">
+            <label>새로운 PIN 번호</label>
+            <input type="password" id="admin-pin-edit" placeholder="변경할 경우에만 입력 (4자리)">
+        </div>
+        <button class="btn" onclick="updateAdminProfile()">관리자 정보 업데이트</button>
+    </div>
+</div>
+
+<!-- 앱 로직 스크립트 -->
+<script src="script.js"></script>
+</body>
+
+</html>
